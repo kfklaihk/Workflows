@@ -1,0 +1,351 @@
+{
+  "name": "US Stock Performance Tracker",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "When clicking \"Execute Workflow\"",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [-100, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://stockanalysis.com/markets/gainers/week/",
+        "options": {}
+      },
+      "id": "get-gainers",
+      "name": "Get Weekly Gainers",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [100, 200]
+    },
+    {
+      "parameters": {
+        "url": "https://stockanalysis.com/markets/losers/week/",
+        "options": {}
+      },
+      "id": "get-losers",
+      "name": "Get Weekly Losers",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [100, 400]
+    },
+    {
+      "parameters": {
+        "extractionValues": {
+          "values": [
+            {
+              "key": "symbols",
+              "cssSelector": "table#main-table tbody tr td.sym a",
+              "returnValue": "text",
+              "returnArray": true
+            },
+            {
+              "key": "percentages",
+              "cssSelector": "table#main-table tbody tr td:nth-child(4)",
+              "returnValue": "text",
+              "returnArray": true
+            },
+            {
+              "key": "prices",
+              "cssSelector": "table#main-table tbody tr td:nth-child(5)",
+              "returnValue": "text",
+              "returnArray": true
+            }
+          ]
+        }
+      },
+      "id": "extract-gainers",
+      "name": "Extract Gainers",
+      "type": "n8n-nodes-base.htmlExtract",
+      "typeVersion": 1,
+      "position": [300, 200]
+    },
+    {
+      "parameters": {
+        "extractionValues": {
+          "values": [
+            {
+              "key": "symbols",
+              "cssSelector": "table#main-table tbody tr td.sym a",
+              "returnValue": "text",
+              "returnArray": true
+            },
+            {
+              "key": "percentages",
+              "cssSelector": "table#main-table tbody tr td:nth-child(4)",
+              "returnValue": "text",
+              "returnArray": true
+            },
+            {
+              "key": "prices",
+              "cssSelector": "table#main-table tbody tr td:nth-child(5)",
+              "returnValue": "text",
+              "returnArray": true
+            }
+          ]
+        }
+      },
+      "id": "extract-losers",
+      "name": "Extract Losers",
+      "type": "n8n-nodes-base.htmlExtract",
+      "typeVersion": 1,
+      "position": [300, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.item.json;\nconst results = [];\nconst count = data.symbols ? Math.min(5, data.symbols.length) : 0;\n\nfor (let i = 0; i < count; i++) {\n  results.push({\n    date: new Date().toISOString().split('T')[0],\n    \"stock code\": data.symbols[i],\n    \"price\": data.prices[i],\n    \"gain/lose percentage\": parseFloat(data.percentages[i].replace('%', '').replace(',', ''))\n  });\n}\n\nreturn results.map(r => ({ json: r }));"
+      },
+      "id": "process-gainers",
+      "name": "Process Gainers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.item.json;\nconst results = [];\nconst count = data.symbols ? Math.min(5, data.symbols.length) : 0;\n\nfor (let i = 0; i < count; i++) {\n  results.push({\n    date: new Date().toISOString().split('T')[0],\n    \"stock code\": data.symbols[i],\n    \"price\": data.prices[i],\n    \"gain/lose percentage\": parseFloat(data.percentages[i].replace('%', '').replace(',', ''))\n  });\n}\n\nreturn results.map(r => ({ json: r }));"
+      },
+      "id": "process-losers",
+      "name": "Process Losers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 400]
+    },
+    {
+      "parameters": {
+        "mode": "append"
+      },
+      "id": "merge-results",
+      "name": "Merge Results",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [700, 300]
+    },
+    {
+      "parameters": {
+        "operation": "sort",
+        "sortFieldsUi": {
+          "sortField": [
+            {
+              "fieldName": "gain/lose percentage",
+              "order": "descending"
+            }
+          ]
+        }
+      },
+      "id": "sort-results",
+      "name": "Sort Results",
+      "type": "n8n-nodes-base.itemLists",
+      "typeVersion": 3,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ \"https://api.tickertick.com/feed?q=z:\" + $json[\"stock code\"] + \"&n=10\" }}",
+        "options": {}
+      },
+      "id": "get-stock-news",
+      "name": "Get Stock News",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1100, 200]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "mergeByPosition"
+      },
+      "id": "merge-news-data",
+      "name": "Merge News Data",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [1300, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $json;\nconst stories = data.stories || [];\nconst filtered = stories.filter(s => s.site !== 'sec.gov').slice(0, 2);\n\nreturn {\n  date: data.date,\n  \"stock code\": data[\"stock code\"],\n  \"price\": data.price,\n  \"gain/lose percentage\": data[\"gain/lose percentage\"],\n  \"News 1\": filtered[0] ? `=HYPERLINK(\"${filtered[0].url}\", \"${filtered[0].title.replace(/\"/g, '\"\"')}\")` : '',\n  \"News 2\": filtered[1] ? `=HYPERLINK(\"${filtered[1].url}\", \"${filtered[1].title.replace(/\"/g, '\"\"')}\")` : ''\n};"
+      },
+      "id": "process-news",
+      "name": "Process News",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1500, 300]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1dquQ7K8dSHbD1UnRt96nH1L2UBmssIBwo7HRRtNnlN4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "google-sheets",
+      "name": "Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [1700, 300]
+    }
+  ],
+  "connections": {
+    "When clicking \"Execute Workflow\"": {
+      "main": [
+        [
+          {
+            "node": "Get Weekly Gainers",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Weekly Losers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Weekly Gainers": {
+      "main": [
+        [
+          {
+            "node": "Extract Gainers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Weekly Losers": {
+      "main": [
+        [
+          {
+            "node": "Extract Losers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Gainers": {
+      "main": [
+        [
+          {
+            "node": "Process Gainers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Losers": {
+      "main": [
+        [
+          {
+            "node": "Process Losers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Gainers": {
+      "main": [
+        [
+          {
+            "node": "Merge Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Losers": {
+      "main": [
+        [
+          {
+            "node": "Merge Results",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Results": {
+      "main": [
+        [
+          {
+            "node": "Sort Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sort Results": {
+      "main": [
+        [
+          {
+            "node": "Get Stock News",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge News Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Stock News": {
+      "main": [
+        [
+          {
+            "node": "Merge News Data",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge News Data": {
+      "main": [
+        [
+          {
+            "node": "Process News",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process News": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "11",
+  "id": "us-stock-tracker"
+}
